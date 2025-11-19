@@ -1,0 +1,56 @@
+---
+Global:
+  Environment:
+    Fn::FromFile: !Sub "configuration/${CE_TIER}/${CE_AWS_REGION}.yaml"
+
+  Options:
+    quiet: true
+    save-output: output.json
+    skip-no-update: true
+
+Jobs:
+  # ##########################
+  # ECR
+  # ##########################
+  - Name: ECR-Web
+    Type: deploy-pattern
+    Options:
+      pattern: ecr-repo
+      pattern-version: latest
+      stack-name: !Sub "${BU}-${SysName}-${env}-ecr-web"
+    Parameters:
+      RepositoryName: !Sub "${bu}-${sysname}-${env}-web"
+      KmsKeyId: /GT/Pru-Default-KeyChain
+
+  # ##########################
+  # Sync Container
+  # ##########################
+  - Name: Sync-Artifactory-ECR
+    Type: sync-container
+    Options:
+      source: !Query Environment.CE_SYNC_SOURCE
+      destination: !Sub
+        - "${repositoryUri}:${CE_GIT_COMMIT}"
+        - repositoryUri: !GetOutput ECR-Web.RepositoryURI
+      secret: !Sub "${BU}-Deployer-Artifactory-Secret"
+
+  # ##########################
+  # ECS Task
+  # ##########################
+  - Name: PRAISE-Web
+    Type: deploy-pattern
+    Options:
+      pattern: ecs-fargate-webservice
+      pattern-version: latest
+      stack-name: !Sub "${BU}-${SysName}-${env}-fargate-web-webservice"
+    Parameters:
+      Environment: !Sub "${BU}-${SysName}-${env}-ecs-web-foundation"
+      ApplicationIDName: !Query Environment.ApplicationIDName
+      APMNumber: !Query Environment.APMNumber
+      Image: !Sub
+        - "${RepoURI}:${CE_GIT_COMMIT}"
+        - RepoURI: !GetOutput ECR-Web.RepositoryURI
+      CPU: !Query Environment.AppCPU
+      Memory: !Query Environment.AppMemory
+      MinContainers: !Query Environment.AppMinContainers
+      MaxContainers: !Query Environment.AppMaxContainers

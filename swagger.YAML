@@ -1,0 +1,368 @@
+swagger: "2.0"
+
+info:
+  version: 1.0.0
+  title: Swagger-Test-API
+  description: |
+    - PRAISEの各エンドポイントです
+
+schemes:
+  - https
+
+host: apiap.prudential.com
+
+basePath: /poj/praise/v1/
+
+tags:
+  - name: "Chat"
+    description: "会話に関するエンドポイント"
+  # - name: "Authentication"
+  #   description: "認証にかんするエンドポイント"
+
+securityDefinitions:
+  BearerAuth:
+    type: apiKey
+    name: Authorization
+    in: header
+    description: Azure AD id_token or access_token.
+
+paths:
+  /conversation:
+    post:
+      summary: "入力された質問を回答"
+      description: "チャットメッセージを処理し、コンテキストと履歴に基づいて応答を返します。"
+      security:
+        - BearerAuth: []
+      tags:
+        - Chat
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: "object"
+            required:
+              - messages
+            properties:
+              conversation_id:
+                type: "string"
+                description: "会話の一意の識別子"
+              messages:
+                type: "array"
+                description: "会話内のメッセージ一覧"
+                items:
+                  type: "object"
+                  required:
+                    - id
+                    - role
+                    - content
+                    - create_time
+                  properties:
+                    id:
+                      type: "string"
+                      description: "メッセージの一意の識別子"
+                    role:
+                      type: "string"
+                      description: "メッセージ作成者の役割(例:user、assistant)"
+                    content:
+                      type: "string"
+                      description: "メッセージの内容"
+                    create_time:
+                      type: "integer"
+                      description: "メッセージが作成された時のUnixタイムスタンプ"
+      responses:
+        200:
+          description: "操作成功"
+          headers:
+            X-Conversation-Id:
+              type: string
+              description: "会話の一意の識別子"
+          schema:
+            type: "object"
+            properties:
+              message:
+                type: "string"
+                description: "生成AIによって生成された応答"
+              reference:
+                type: "array"
+                description: "回答生成のために参照された文書"
+                items:
+                  type: "object"
+                  required:
+                    - display_name
+                    - display_url
+                  properties:
+                    display_name:
+                      type: "string"
+                      description: "参照文書の情報(ファイル名、ページ数、シート名などを含む)"
+                    display_url:
+                      type: "string"
+                      description: "参照文書のリンク"
+
+        400:
+          description: "無効入力"
+          schema:
+            type: "object"
+            properties:
+              errors:
+                type: "array"
+                items:
+                  type: "object"
+                  properties:
+                    id:
+                      type: "string"
+                    code:
+                      type: "string"
+                    detail:
+                      type: "string"
+                    raw_error_content:
+                      type: "string"
+                    source:
+                      type: "object"
+                      properties:
+                        parameter:
+                          type: "array"
+        401:
+          description: "権限不足"
+          schema:
+            type: "object"
+            properties:
+              errors:
+                type: "array"
+                items:
+                  type: "object"
+                  properties:
+                    id:
+                      type: "string"
+                    code:
+                      type: "string"
+                    detail:
+                      type: "string"
+                    raw_error_content:
+                      type: "string"
+        500:
+          description: "サーバー内部エラー"
+          schema:
+            type: "object"
+            properties:
+              errors:
+                type: "array"
+                items:
+                  type: "object"
+                  properties:
+                    id:
+                      type: "string"
+                    code:
+                      type: "string"
+                    detail:
+                      type: "string"
+                    raw_error_content:
+                      type: "string"
+  /feedback:
+    post:
+      summary: "AI応答に対するユーザーフィードバックの送信"
+      description: "ユーザーがAI応答に対して行ったGood/Bad評価をサーバーに送信します。"
+      security:
+        - BearerAuth: []
+      tags:
+        - Chat
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - conversation_id
+              - message_id
+              - feedback
+              - role
+            properties:
+              conversation_id:
+                type: string
+                description: "会話の一意の識別子"
+              message_id:
+                type: string
+                description: "評価対象のメッセージID（AIの応答）"
+              role:
+                type: string
+                enum: [user, assistant]
+                description: "評価対象のメッセージ作成者の役割（通常はassistant）"
+              feedback:
+                type: string
+                enum: [Good, Bad]
+                description: "ユーザーの評価（例：Good、Bad）"
+      responses:
+        200:
+          description: "Feedback送信成功"
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                example: "Feedback received"
+
+        400:
+          description: "不正なリクエスト"
+          schema:
+            type: object
+            properties:
+              errors:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    code:
+                      type: string
+                    detail:
+                      type: string
+                    raw_error_content:
+                      type: string
+
+        401:
+          description: "認証エラー"
+          schema:
+            type: object
+            properties:
+              errors:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    code:
+                      type: string
+                    detail:
+                      type: string
+                    raw_error_content:
+                      type: string
+
+        500:
+          description: "サーバーエラー"
+          schema:
+            type: object
+            properties:
+              errors:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    code:
+                      type: string
+                    detail:
+                      type: string
+                    raw_error_content:
+                      type: string
+  /qa-division:
+    get:
+      summary: "選択式質問の文言、選択肢と回答を取得する"
+      description: "ADグループに紐づいた質問・回答・文言を取得する"
+      security:
+        - BearerAuth: []
+      tags:
+        - Chat
+      consumes:
+        - application/json
+      produces:
+        - application/json
+      parameters:
+        - in: body
+          name: body
+          schema:
+            type: "object"
+            properties:
+              user_adgroup:
+                  type: "string"
+                  description: "利用者のADグループ"
+      responses:
+        200:
+          description: "操作成功"
+          schema:
+              type: array
+              items:
+                type: object
+                properties:
+                  division_id:
+                    type: string
+                    description: "選択式質問ID"
+                  division_text:
+                    type: string
+                    description: "選択式質問の文言"
+                  menuitems:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        label_text:
+                          type: string
+                        next_division_id:
+                          type: string
+        400:
+          description: "無効入力"
+          schema:
+            type: "object"
+            properties:
+              errors:
+                type: "array"
+                items:
+                  type: "object"
+                  properties:
+                    code:
+                      type: "string"
+                    detail:
+                      type: "string"
+                    raw_error_content:
+                      type: "string"
+                    source:
+                      type: "object"
+                      properties:
+                        parameter:
+                          type: "array"
+        401:
+          description: "権限不足"
+          schema:
+            type: "object"
+            properties:
+              errors:
+                type: "array"
+                items:
+                  type: "object"
+                  properties:
+                    code:
+                      type: "string"
+                    detail:
+                      type: "string"
+                    raw_error_content:
+                      type: "string"
+        500:
+          description: "サーバー内部エラー"
+          schema:
+            type: "object"
+            properties:
+              errors:
+                type: "array"
+                items:
+                  type: "object"
+                  properties:
+                    code:
+                      type: "string"
+                    detail:
+                      type: "string"
+                    raw_error_content:
+                      type: "string"
+ 
+
+
